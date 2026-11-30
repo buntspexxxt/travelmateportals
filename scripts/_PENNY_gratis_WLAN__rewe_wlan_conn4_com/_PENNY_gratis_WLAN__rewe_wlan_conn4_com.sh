@@ -35,16 +35,17 @@ if [ -z "$TOKEN_JSON" ]; then
 fi
 
 echo "$TOKEN_JSON" > "$TMP_JSON"
-TOKEN=$(sed -n 's/.*"token":"\([a-zA-Z0-9+/=]\\{50,\\}\)".*/\1/p' "$TMP_JSON")
+TOKEN=$(sed -n 's/.*"token":"\([a-zA-Z0-9+/=]\{50,\}\)".*/\1/p' "$TMP_JSON")
 
 echo "Authenticating with wbsToken..." | tee -a "$LOG_FILE"
+# First step: Perform the initial POST to the return URL with the token
 RETURN_URL="https://rewe-wlan.conn4.com/wbs/de/roaming/return/"
-RESPONSE_CODE=$(curl -k -v -A "$USER_AGENT" -b "$COOKIE_FILE" -c "$COOKIE_FILE" -o /dev/null -w "%{http_code}" --data-urlencode "token=$TOKEN" -m 15 "$RETURN_URL")
+RESPONSE=$(curl -k -v -A "$USER_AGENT" -b "$COOKIE_FILE" -c "$COOKIE_FILE" --data-urlencode "token=$TOKEN" -m 15 "$RETURN_URL")
+echo "HTTP Response for Auth: $RESPONSE" | tee -a "$LOG_FILE"
 
-echo "HTTP Response: $RESPONSE_CODE" | tee -a "$LOG_FILE"
-
-echo "Performing secondary scene activation..." | tee -a "$LOG_FILE"
-# Based on the JS logic, startSceneLoader is triggered. We simulate a request to the root.
+echo "Performing scene activation..." | tee -a "$LOG_FILE"
+# The HTML indicates it requires calling the scene loader and potentially the JS-based navigation
+# We follow up by requesting the base page to finalize session state
 curl -k -A "$USER_AGENT" -b "$COOKIE_FILE" -o /dev/null -m 15 "https://rewe-wlan.conn4.com/" > /dev/null 2>&1
 
 echo "Verifying real Internet connectivity (polling for up to 40 seconds)..." | tee -a "$LOG_FILE"
@@ -59,5 +60,5 @@ while [ $i -le 10 ]; do
     sleep 4
     i=$((i + 1))
 done
-echo "ERROR: Portal request completed but no Internet connectivity established." | tee -a "$LOG_FILE"
+echo "ERROR: Portal request completed but no Internet connectivity established after 40 seconds." | tee -a "$LOG_FILE"
 exit 1
